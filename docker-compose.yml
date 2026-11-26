@@ -1,0 +1,132 @@
+name: notifications
+
+# Common configuration of the .NET services (API, migrator, channel workers).
+x-dotnet-env: &dotnet-env
+  ConnectionStrings__Notifications: "Host=postgres;Port=5432;Database=notifications;Username=notifications;Password=notifications"
+  RabbitMq__Host: rabbitmq
+  RabbitMq__Port: "5672"
+  RabbitMq__Username: notifications
+  RabbitMq__Password: notifications
+  QuietHours__Enabled: "true"
+  QuietHours__Start: "22:00"
+  QuietHours__End: "08:00"
+
+x-worker-env: &worker-env
+  <<: *dotnet-env
+  Worker__MaxAttempts: "3"
+  Simulation__FailureRate: "0.1"
+  Simulation__MinLatencyMs: "100"
+  Simulation__MaxLatencyMs: "600"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: notifications
+    ports:
+      - "5433:5432"   # host port 5433 to avoid clashing with a local PostgreSQL
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notifications -d notifications"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    hostname: rabbitmq   # stable node name -> persisted queues survive container re-creation
+    environment:
+      RABBITMQ_DEFAULT_USER: notifications
+      RABBITMQ_DEFAULT_PASS: notifications
+    ports:
+      - "5672:5672"
+      - "15672:15672" # management UI: http://localhost:15672 (notifications / notifications)
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  # One-shot container: applies EF Core migrations, then exits.
+  migrator:
+    build:
+      context: .
+      dockerfile: src/Notifications.Api/Dockerfile
+    image: notifications-api:latest
+    command: ["--migrate-only"]
+    environment:
+      <<: *dotnet-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # REST API + Hangfire server (scheduler / dispatcher) + Hangfire dashboard.
+  api:
+    build:
+      context: .
+      dockerfile: src/Notifications.Api/Dockerfile
+    image: notifications-api:latest
+    environment:
+      <<: *dotnet-env
+      Hangfire__WorkerCount: "10"
+    ports:
+      - "5080:8080"   # http://localhost:5080/swagger , http://localhost:5080/hangfire
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Separate server instance for the e-mail channel.
+  email-worker:
+    build:
+      context: .
+      dockerfile: src/Notifications.ChannelWorker/Dockerfile
+    image: notifications-worker:latest
+    environment:
+      <<: *worker-env
+      Worker__Channel: Email
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Separate server instance for the push channel.
+  push-worker:
+    build:
+      context: .
+      dockerfile: src/Notifications.ChannelWorker/Dockerfile
+    image: notifications-worker:latest
+    environment:
+      <<: *worker-env
+      Worker__Channel: Push
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Unit tests: docker compose --profile test run --rm tests
+  tests:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: tests/Dockerfile
+    image: notifications-tests:latest
+
+volumes:
+  pgdata:
+  rabbitdata:
