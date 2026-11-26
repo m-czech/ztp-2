@@ -1,0 +1,92 @@
+### Przykładowe zapytania (VS Code REST Client / JetBrains HTTP Client)
+@api = http://localhost:5080/api
+
+### 1. Powiadomienie e-mail wysyłane jak najszybciej (wysoki priorytet)
+POST {{api}}/notifications
+Content-Type: application/json
+
+{
+  "recipient": "jan.kowalski@example.com",
+  "channel": "Email",
+  "content": "Twoje zamówienie zostało wysłane.",
+  "timeZone": "Europe/Warsaw",
+  "priority": "High"
+}
+
+### 2. Push zaplanowany na konkretną datę i godzinę LOKALNĄ odbiorcy (bez offsetu = czas lokalny w timeZone)
+POST {{api}}/notifications
+Content-Type: application/json
+
+{
+  "recipient": "device-42",
+  "channel": "Push",
+  "content": "Przypomnienie o spotkaniu",
+  "timeZone": "Europe/Warsaw",
+  "priority": "Low",
+  "scheduledAt": "2026-12-24T10:00:00"
+}
+
+### 3. Czas absolutny (z offsetem / Z)
+POST {{api}}/notifications
+Content-Type: application/json
+
+{
+  "recipient": "anna@example.com",
+  "channel": "Email",
+  "content": "Raport dzienny",
+  "timeZone": "America/New_York",
+  "scheduledAt": "2026-12-01T14:00:00Z"
+}
+
+### 4. Godzina nocna u odbiorcy -> przesunięcie na 08:00 lokalnie (quietHoursAdjusted = true)
+POST {{api}}/notifications
+Content-Type: application/json
+
+{
+  "recipient": "yuki@example.jp",
+  "channel": "Push",
+  "content": "Nocna wiadomość",
+  "timeZone": "Asia/Tokyo",
+  "scheduledAt": "2026-12-01T23:30:00"
+}
+
+### 5. Odbiorca zawsze niedostępny -> 3 próby, status Failed
+POST {{api}}/notifications
+Content-Type: application/json
+
+{
+  "recipient": "fail@example.com",
+  "channel": "Email",
+  "content": "To się nie uda",
+  "timeZone": "UTC"
+}
+
+### 6. Odbiorca "flaky" -> dwie nieudane próby, sukces w trzeciej
+POST {{api}}/notifications
+Content-Type: application/json
+
+{
+  "recipient": "flaky@example.com",
+  "channel": "Push",
+  "content": "Za trzecim razem",
+  "timeZone": "UTC"
+}
+
+### Lista powiadomień (filtry: status, channel, recipient, limit)
+GET {{api}}/notifications?limit=20
+
+### Szczegóły powiadomienia (wstaw id z odpowiedzi)
+@id = 00000000-0000-0000-0000-000000000000
+GET {{api}}/notifications/{{id}}
+
+### Wymuś natychmiastową wysyłkę (pomija ciszę nocną)
+POST {{api}}/notifications/{{id}}/send-now
+
+### Anuluj zaplanowaną wysyłkę
+POST {{api}}/notifications/{{id}}/cancel
+
+### Symulowane skrzynki odbiorców
+GET {{api}}/deliveries?limit=20
+
+### Statystyki (duplicateDeliveries musi zawsze wynosić 0)
+GET {{api}}/stats
