@@ -63,12 +63,12 @@ if (!migrateOnly)
                 h.Password(rabbit.Password);
             });
 
-            // Declare the channel queues from the publisher side as well (same arguments as the workers),
-            // so messages published while a worker is down are kept in its durable priority queue.
-            cfg.Publish<EmailDeliveryRequested>(p => p.BindQueue(ChannelQueues.Email, ChannelQueues.Email,
-                q => q.SetQueueArgument("x-max-priority", (int)ChannelQueues.MaxPriority)));
-            cfg.Publish<PushDeliveryRequested>(p => p.BindQueue(ChannelQueues.Push, ChannelQueues.Push,
-                q => q.SetQueueArgument("x-max-priority", (int)ChannelQueues.MaxPriority)));
+            // Declare the channel queues from the publisher side as well (same arguments as the workers) and
+            // bind them directly to the message-type exchange, so messages published before a worker has ever
+            // started (or while it is down) are kept in its durable priority queue. RabbitMQ puts a message
+            // into a queue only once, even if the worker adds a second binding path to the same queue.
+            BindChannelQueue<EmailDeliveryRequested>(cfg, ChannelQueues.Email);
+            BindChannelQueue<PushDeliveryRequested>(cfg, ChannelQueues.Push);
         });
     });
 }
@@ -110,6 +110,13 @@ app.MapHealthChecks("/health");
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.Run();
+
+static void BindChannelQueue<T>(IRabbitMqBusFactoryConfigurator cfg, string queueName) where T : class
+{
+    var messageExchange = cfg.MessageTopology.GetMessageTopology<T>().EntityName;
+    cfg.Publish<T>(p => p.BindQueue(messageExchange, queueName,
+        q => q.SetQueueArgument("x-max-priority", (int)ChannelQueues.MaxPriority)));
+}
 
 internal sealed class AllowAllDashboardAuthorizationFilter : IDashboardAuthorizationFilter
 {
