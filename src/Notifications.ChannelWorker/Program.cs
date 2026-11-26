@@ -5,8 +5,6 @@ using Notifications.Core.Domain;
 using Notifications.Core.Messaging;
 using Notifications.Core.Persistence;
 
-// A channel worker = a separate server instance serving exactly ONE channel (Worker:Channel = Email | Push).
-// docker-compose runs it twice (email-worker, push-worker); each can be scaled out independently.
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.Configure<WorkerOptions>(builder.Configuration.GetSection(WorkerOptions.SectionName));
@@ -39,13 +37,10 @@ builder.Services.AddMassTransit(x =>
 
         cfg.ReceiveEndpoint(queueName, e =>
         {
-            // Durable priority queue: high-priority notifications overtake low-priority ones waiting in the queue.
             e.SetQueueArgument("x-max-priority", (int)ChannelQueues.MaxPriority);
             e.PrefetchCount = worker.PrefetchCount;
             e.ConcurrentMessageLimit = worker.ConcurrentMessageLimit;
 
-            // Back-off between delivery attempts; the number of attempts is enforced by the consumer
-            // (counter stored in the database, so it also survives restarts).
             e.UseMessageRetry(r => r.Intervals(worker.RetryIntervalsSeconds.Select(s => TimeSpan.FromSeconds(s)).ToArray()));
 
             if (worker.Channel == NotificationChannel.Email) e.ConfigureConsumer<EmailDeliveryConsumer>(context);

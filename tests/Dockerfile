@@ -1,5 +1,3 @@
-# Runs the unit tests inside a container: docker compose --profile test run --rm tests
-# Build context: repository root
 FROM mcr.microsoft.com/dotnet/sdk:8.0
 WORKDIR /src
 

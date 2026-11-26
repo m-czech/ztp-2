@@ -7,7 +7,6 @@ public record ValidatedCreateRequest(TimeZoneInfo TimeZone, DateTimeOffset Reque
 
 public static class CreateNotificationValidator
 {
-    /// <summary>A requested time this far in the past is still accepted (clock skew, slow clients).</summary>
     public static readonly TimeSpan PastTolerance = TimeSpan.FromMinutes(1);
 
     public const int MaxContentLength = 4000;

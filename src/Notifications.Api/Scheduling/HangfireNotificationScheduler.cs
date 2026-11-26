@@ -5,10 +5,6 @@ namespace Notifications.Api.Scheduling;
 
 public class HangfireNotificationScheduler(IBackgroundJobClient jobs) : INotificationScheduler
 {
-    /// <summary>
-    /// Hangfire queues. The server polls them in the order <see cref="AllQueues"/>, so due high-priority
-    /// notifications are dispatched before low-priority ones.
-    /// </summary>
     public const string HighQueue = "high";
     public const string DefaultQueue = "default";
     public const string LowQueue = "low";

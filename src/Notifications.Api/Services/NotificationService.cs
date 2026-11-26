@@ -39,16 +39,13 @@ public class NotificationService(
             Priority = request.Priority ?? NotificationPriority.Low,
             Status = NotificationStatus.Scheduled,
             RequestedSendAtUtc = valid.RequestedSendAtUtc,
-            // Do not simulate deliveries during the recipient's local night.
             SendAtUtc = quietHours.NextAllowed(valid.RequestedSendAtUtc, valid.TimeZone),
             CreatedAtUtc = now
         };
 
-        // 1) Persist first: from now on the notification survives any crash / load spike.
         db.Notifications.Add(notification);
         await db.SaveChangesAsync(ct);
 
-        // 2) Schedule dispatch. If we crash between 1) and 2), OrphanReconcilerJob schedules it later.
         notification.HangfireJobId = scheduler.Schedule(notification.Id, notification.SendAtUtc, notification.Priority);
         await db.SaveChangesAsync(ct);
 
@@ -73,14 +70,12 @@ public class NotificationService(
         return await query.OrderByDescending(n => n.CreatedAtUtc).Take(Math.Clamp(limit, 1, 1000)).ToListAsync(ct);
     }
 
-    /// <summary>Forces immediate dispatch of a still-scheduled notification (ignores quiet hours).</summary>
     public async Task<CommandOutcome> SendNowAsync(Guid id, CancellationToken ct)
     {
         var current = await db.Notifications.AsNoTracking().FirstOrDefaultAsync(n => n.Id == id, ct);
         if (current is null) return CommandOutcome.NotFound;
 
         var now = clock.GetUtcNow();
-        // Conditional transition: only a Scheduled notification can be forced.
         var updated = await db.Notifications
             .Where(n => n.Id == id && n.Status == NotificationStatus.Scheduled)
             .ExecuteUpdateAsync(s => s
@@ -88,8 +83,6 @@ public class NotificationService(
                 .SetProperty(n => n.IgnoreQuietHours, true), ct);
         if (updated == 0) return CommandOutcome.Conflict;
 
-        // Enqueue the new job before deleting the old one: never leave the notification without a job.
-        // If both run, the dispatcher/consumer idempotency guarantees a single delivery.
         var newJobId = scheduler.EnqueueNow(id, current.Priority);
         if (current.HangfireJobId is not null) scheduler.Delete(current.HangfireJobId);
 
@@ -101,7 +94,6 @@ public class NotificationService(
         return CommandOutcome.Ok;
     }
 
-    /// <summary>Cancels a notification that has not been dispatched yet.</summary>
     public async Task<CommandOutcome> CancelAsync(Guid id, CancellationToken ct)
     {
         var current = await db.Notifications.AsNoTracking().FirstOrDefaultAsync(n => n.Id == id, ct);
@@ -115,7 +107,6 @@ public class NotificationService(
                 .SetProperty(n => n.CancelledAtUtc, now), ct);
         if (updated == 0) return CommandOutcome.Conflict;
 
-        // Even if this delete failed, the dispatcher and consumers skip non-Scheduled/Queued notifications.
         if (current.HangfireJobId is not null) scheduler.Delete(current.HangfireJobId);
 
         logger.LogInformation("Notification {Id} cancelled", id);

@@ -24,15 +24,6 @@ public class PushDeliveryConsumer(
     protected override NotificationChannel Channel => NotificationChannel.Push;
 }
 
-/// <summary>
-/// Idempotent delivery consumer: exactly-once delivery on top of the at-least-once transport.
-/// <list type="number">
-/// <item>Duplicates (status Sent/Cancelled/Failed) are acknowledged and ignored.</item>
-/// <item>Every attempt is counted in the database (it survives worker crashes), at most MaxAttempts.</item>
-/// <item>The simulated delivery is an INSERT of a <see cref="DeliveryRecord"/> (UNIQUE NotificationId)
-///       committed atomically with the status change to Sent, so a second delivery is impossible.</item>
-/// </list>
-/// </summary>
 public abstract class DeliveryConsumer<T>(
     NotificationsDbContext db,
     DeliverySimulator simulator,
@@ -66,7 +57,6 @@ public abstract class DeliveryConsumer<T>(
             return;
         }
 
-        // Count the attempt atomically, before trying (a crash during delivery still counts).
         var counted = await db.Notifications
             .Where(n => n.Id == id && (n.Status == NotificationStatus.Scheduled || n.Status == NotificationStatus.Queued))
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.Attempts, n => n.Attempts + 1), ct);
@@ -75,7 +65,6 @@ public abstract class DeliveryConsumer<T>(
         var attempt = await db.Notifications.Where(n => n.Id == id).Select(n => n.Attempts).FirstAsync(ct);
         if (attempt > maxAttempts)
         {
-            // E.g. redelivered after a crash that happened right after the last failed attempt.
             await MarkFailedAsync(id, $"Exceeded {maxAttempts} delivery attempts.", ct);
             return;
         }
@@ -91,7 +80,7 @@ public abstract class DeliveryConsumer<T>(
                 await MarkFailedAsync(id, ex.Message, ct);
                 logger.LogError("[{Channel}] Notification {Id} FAILED after {Attempt}/{Max} attempts: {Error}",
                     Channel, id, attempt, maxAttempts, ex.Message);
-                return; // ack: give up, the notification is marked Failed
+                return;
             }
 
             await db.Notifications
@@ -99,7 +88,7 @@ public abstract class DeliveryConsumer<T>(
                 .ExecuteUpdateAsync(s => s.SetProperty(n => n.LastError, ex.Message), ct);
             logger.LogWarning("[{Channel}] Notification {Id} attempt {Attempt}/{Max} failed: {Error} - will retry",
                 Channel, id, attempt, maxAttempts, ex.Message);
-            throw; // MassTransit retry policy redelivers the message after a back-off
+            throw;
         }
 
         await DeliverAsync(message, notification, attempt, ct);

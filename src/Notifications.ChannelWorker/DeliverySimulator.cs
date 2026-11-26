@@ -5,10 +5,6 @@ namespace Notifications.ChannelWorker;
 
 public class SimulatedDeliveryException(string message) : Exception(message);
 
-/// <summary>
-/// Simulates talking to an external provider (SMTP server / push gateway): random latency and failures.
-/// No real e-mail or push is sent.
-/// </summary>
 public class DeliverySimulator(IOptions<SimulationOptions> simulation, IOptions<WorkerOptions> worker)
 {
     public async Task SimulateAsync(IDeliveryRequested message, int attempt, CancellationToken ct)

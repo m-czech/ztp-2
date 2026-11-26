@@ -17,7 +17,6 @@ var migrateOnly = args.Contains("--migrate-only");
 var connectionString = builder.Configuration.GetConnectionString("Notifications")
                        ?? throw new InvalidOperationException("Missing connection string 'Notifications'.");
 
-// --- Persistence & domain services ---------------------------------------------------------------
 builder.Services.AddNotificationsDb(builder.Configuration);
 builder.Services.Configure<QuietHoursOptions>(builder.Configuration.GetSection(QuietHoursOptions.SectionName));
 builder.Services.AddSingleton(sp => new QuietHoursPolicy(sp.GetRequiredService<IOptions<QuietHoursOptions>>().Value));
@@ -26,7 +25,6 @@ builder.Services.AddScoped<NotificationService>();
 
 if (!migrateOnly)
 {
-    // --- Hangfire: durable scheduling (jobs stored in PostgreSQL, schema "hangfire") -------------
     builder.Services.AddHangfire(cfg => cfg
         .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
         .UseSimpleAssemblyNameTypeSerializer()
@@ -42,7 +40,7 @@ if (!migrateOnly)
     builder.Services.AddHangfireServer(o =>
     {
         o.ServerName = $"api-{Environment.MachineName}";
-        o.Queues = HangfireNotificationScheduler.AllQueues; // high before low
+        o.Queues = HangfireNotificationScheduler.AllQueues;
         o.SchedulePollingInterval = TimeSpan.FromSeconds(1);
         o.WorkerCount = builder.Configuration.GetValue("Hangfire:WorkerCount", 10);
     });
@@ -51,7 +49,6 @@ if (!migrateOnly)
     builder.Services.AddScoped<OrphanReconcilerJob>();
     builder.Services.AddScoped<DeliveryPublisher>();
 
-    // --- MassTransit / RabbitMQ: publishing to independent channel queues ----------------------
     var rabbit = builder.Configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>() ?? new RabbitMqOptions();
     builder.Services.AddMassTransit(x =>
     {
@@ -63,10 +60,6 @@ if (!migrateOnly)
                 h.Password(rabbit.Password);
             });
 
-            // Declare the channel queues from the publisher side as well (same arguments as the workers) and
-            // bind them directly to the message-type exchange, so messages published before a worker has ever
-            // started (or while it is down) are kept in its durable priority queue. RabbitMQ puts a message
-            // into a queue only once, even if the worker adds a second binding path to the same queue.
             BindChannelQueue<EmailDeliveryRequested>(cfg, ChannelQueues.Email);
             BindChannelQueue<PushDeliveryRequested>(cfg, ChannelQueues.Push);
         });
@@ -82,7 +75,6 @@ builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
-// "--migrate-only": used by the one-shot "migrator" container in docker-compose.
 if (migrateOnly)
 {
     await using var scope = app.Services.CreateAsyncScope();
@@ -100,7 +92,6 @@ app.UseSwagger();
 app.UseSwaggerUI();
 app.UseHangfireDashboard("/hangfire", new DashboardOptions
 {
-    // Lab/demo setup: dashboard open to everyone (inside docker the requests are not "local").
     Authorization = [new AllowAllDashboardAuthorizationFilter()],
     DashboardTitle = "Notifications - Hangfire"
 });

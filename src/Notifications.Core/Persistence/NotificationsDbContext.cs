@@ -34,7 +34,6 @@ public class NotificationsDbContext(DbContextOptions<NotificationsDbContext> opt
         {
             e.ToTable("deliveries");
             e.HasKey(x => x.Id);
-            // Exactly-once guarantee: at most one delivery per notification.
             e.HasIndex(x => x.NotificationId).IsUnique();
             e.HasIndex(x => x.Recipient);
             e.Property(x => x.Recipient).HasMaxLength(320).IsRequired();

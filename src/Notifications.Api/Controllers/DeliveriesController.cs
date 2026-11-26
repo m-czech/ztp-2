@@ -7,7 +7,6 @@ using Notifications.Core.Persistence;
 
 namespace Notifications.Api.Controllers;
 
-/// <summary>Simulated recipients' inboxes: one record per delivered notification.</summary>
 [ApiController]
 [Route("api/deliveries")]
 [Produces("application/json")]
@@ -33,7 +32,6 @@ public class DeliveriesController(NotificationsDbContext db) : ControllerBase
 [Produces("application/json")]
 public class StatsController(NotificationService service) : ControllerBase
 {
-    /// <summary>Counts by status and per worker instance; DuplicateDeliveries must always be 0.</summary>
     [HttpGet]
     public Task<StatsResponse> Get(CancellationToken ct) => service.GetStatsAsync(ct);
 }

@@ -5,11 +5,6 @@ using Notifications.Core.Persistence;
 
 namespace Notifications.Api.Scheduling;
 
-/// <summary>
-/// Safety net (recurring every minute): a notification is first stored, then its Hangfire job is created.
-/// If the process crashed between those two steps, the notification would never be sent; this job
-/// finds such notifications and schedules them.
-/// </summary>
 public class OrphanReconcilerJob(
     NotificationsDbContext db,
     INotificationScheduler scheduler,
@@ -40,7 +35,7 @@ public class OrphanReconcilerJob(
                 .Where(x => x.Id == n.Id && x.HangfireJobId == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.HangfireJobId, jobId), ct);
 
-            if (updated == 0) scheduler.Delete(jobId); // someone else scheduled it meanwhile
+            if (updated == 0) scheduler.Delete(jobId);
             else logger.LogWarning("Reconciler: orphaned notification {Id} scheduled (job {JobId})", n.Id, jobId);
         }
     }

@@ -2,7 +2,6 @@ using System.Globalization;
 
 namespace Notifications.Core.Scheduling;
 
-/// <summary>Time-zone helpers (IANA ids such as "Europe/Warsaw" work on Windows and Linux in .NET 8).</summary>
 public static class TimeZones
 {
     public static bool TryResolve(string? id, out TimeZoneInfo timeZone)
@@ -17,11 +16,6 @@ public static class TimeZones
     public static TimeZoneInfo Resolve(string id) =>
         TryResolve(id, out var tz) ? tz : throw new ArgumentException($"Unknown time zone '{id}'.", nameof(id));
 
-    /// <summary>
-    /// Converts a local wall-clock time in <paramref name="tz"/> to an absolute instant (UTC).
-    /// A non-existent local time (DST "spring forward" gap) is moved forward to the first valid minute;
-    /// an ambiguous local time (DST "fall back") resolves to the earlier instant.
-    /// </summary>
     public static DateTimeOffset FromLocal(DateTime localWallClock, TimeZoneInfo tz)
     {
         var local = DateTime.SpecifyKind(localWallClock, DateTimeKind.Unspecified);
@@ -40,10 +34,6 @@ public static class TimeZones
     public static DateTimeOffset ToLocal(DateTimeOffset instant, TimeZoneInfo tz) =>
         TimeZoneInfo.ConvertTime(instant, tz);
 
-    /// <summary>
-    /// Parses a requested send time. A value WITHOUT an offset (e.g. "2026-12-01T09:30:00") is interpreted
-    /// as the recipient's local time in <paramref name="tz"/>; a value WITH an offset or "Z" is taken as-is.
-    /// </summary>
     public static bool TryParseScheduledAt(string? input, TimeZoneInfo tz, out DateTimeOffset utc)
     {
         utc = default;

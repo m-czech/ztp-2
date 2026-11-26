@@ -10,7 +10,6 @@ namespace Notifications.Api.Controllers;
 [Produces("application/json")]
 public class NotificationsController(NotificationService service) : ControllerBase
 {
-    /// <summary>Creates a notification and schedules its (simulated) delivery.</summary>
     [HttpPost]
     [ProducesResponseType<NotificationResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -45,7 +44,6 @@ public class NotificationsController(NotificationService service) : ControllerBa
         return n is null ? NotFound() : Ok(NotificationResponse.From(n));
     }
 
-    /// <summary>Forces immediate sending of a scheduled notification (bypasses quiet hours).</summary>
     [HttpPost("{id:guid}/send-now")]
     [ProducesResponseType<NotificationResponse>(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -53,7 +51,6 @@ public class NotificationsController(NotificationService service) : ControllerBa
     public Task<IActionResult> SendNow(Guid id, CancellationToken ct) =>
         Execute(id, service.SendNowAsync, "Only a notification in status 'Scheduled' can be sent now.", ct);
 
-    /// <summary>Cancels a scheduled notification.</summary>
     [HttpPost("{id:guid}/cancel")]
     [ProducesResponseType<NotificationResponse>(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

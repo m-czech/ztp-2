@@ -1,6 +1,5 @@
 name: notifications
 
-# Common configuration of the .NET services (API, migrator, channel workers).
 x-dotnet-env: &dotnet-env
   ConnectionStrings__Notifications: "Host=postgres;Port=5432;Database=notifications;Username=notifications;Password=notifications"
   RabbitMq__Host: rabbitmq
@@ -26,7 +25,7 @@ services:
       POSTGRES_USER: notifications
       POSTGRES_PASSWORD: notifications
     ports:
-      - "5433:5432"   # host port 5433 to avoid clashing with a local PostgreSQL
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -38,13 +37,13 @@ services:
 
   rabbitmq:
     image: rabbitmq:3.13-management
-    hostname: rabbitmq   # stable node name -> persisted queues survive container re-creation
+    hostname: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: notifications
       RABBITMQ_DEFAULT_PASS: notifications
     ports:
       - "5672:5672"
-      - "15672:15672" # management UI: http://localhost:15672 (notifications / notifications)
+      - "15672:15672"
     volumes:
       - rabbitdata:/var/lib/rabbitmq
     healthcheck:
@@ -55,7 +54,6 @@ services:
       start_period: 20s
     restart: unless-stopped
 
-  # One-shot container: applies EF Core migrations, then exits.
   migrator:
     build:
       context: .
@@ -69,7 +67,6 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # REST API + Hangfire server (scheduler / dispatcher) + Hangfire dashboard.
   api:
     build:
       context: .
@@ -79,7 +76,7 @@ services:
       <<: *dotnet-env
       Hangfire__WorkerCount: "10"
     ports:
-      - "5080:8080"   # http://localhost:5080/swagger , http://localhost:5080/hangfire
+      - "5080:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -87,7 +84,6 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Separate server instance for the e-mail channel.
   email-worker:
     build:
       context: .
@@ -103,7 +99,6 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Separate server instance for the push channel.
   push-worker:
     build:
       context: .
@@ -119,7 +114,6 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Unit tests: docker compose --profile test run --rm tests
   tests:
     profiles: ["test"]
     build:

@@ -6,11 +6,6 @@ using Notifications.Core.Scheduling;
 
 namespace Notifications.Api.Scheduling;
 
-/// <summary>
-/// Hangfire job executed at the notification's send time. It hands the notification over to the
-/// channel queue. The job is idempotent: running it twice (Hangfire retry, crash recovery,
-/// "send now" racing the original job) never results in two deliveries.
-/// </summary>
 public class NotificationDispatchJob(
     NotificationsDbContext db,
     DeliveryPublisher publisher,
@@ -19,7 +14,6 @@ public class NotificationDispatchJob(
     TimeProvider clock,
     ILogger<NotificationDispatchJob> logger)
 {
-    // Infrastructure failures (DB/RabbitMQ down) are retried by Hangfire. These are NOT delivery attempts.
     [AutomaticRetry(Attempts = 10, DelaysInSeconds = [2, 5, 10, 20, 30, 60, 60, 120, 300, 600])]
     [JobDisplayName("Dispatch notification {0}")]
     public async Task DispatchAsync(Guid notificationId, CancellationToken ct)
@@ -39,7 +33,6 @@ public class NotificationDispatchJob(
 
         var now = clock.GetUtcNow();
 
-        // Re-check quiet hours: a backlog or downtime could have pushed the dispatch into the night.
         if (!n.IgnoreQuietHours && TimeZones.TryResolve(n.TimeZoneId, out var tz))
         {
             var allowedAt = quietHours.NextAllowed(now, tz);
@@ -58,9 +51,6 @@ public class NotificationDispatchJob(
             }
         }
 
-        // Publish FIRST, then mark as Queued. A crash in between makes Hangfire re-run the job and
-        // publish again; the channel consumer drops the duplicate (idempotent by NotificationId).
-        // The reverse order could lose the message, which is worse than a duplicate.
         await publisher.PublishAsync(n, now, ct);
 
         var updated = await db.Notifications

@@ -3,15 +3,6 @@ using Notifications.Core.Scheduling;
 
 namespace Notifications.Api.Models;
 
-/// <param name="Recipient">E-mail address or device/user id of the recipient.</param>
-/// <param name="Channel">Email or Push.</param>
-/// <param name="Content">Message body.</param>
-/// <param name="TimeZone">Recipient's IANA time zone, e.g. "Europe/Warsaw".</param>
-/// <param name="Priority">Low (default) or High.</param>
-/// <param name="ScheduledAt">
-/// Optional send time. Without an offset ("2026-12-01T09:30:00") it is the recipient's LOCAL time;
-/// with an offset/"Z" it is an absolute instant. Omitted = as soon as possible.
-/// </param>
 public record CreateNotificationRequest(
     string? Recipient,
     NotificationChannel? Channel,

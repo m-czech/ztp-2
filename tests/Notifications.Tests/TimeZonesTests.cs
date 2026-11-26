@@ -20,10 +20,10 @@ public class TimeZonesTests
     public void Rejects_unknown_ids(string? id) => Assert.False(TimeZones.TryResolve(id, out _));
 
     [Theory]
-    [InlineData("2026-12-01T09:30:00", "2026-12-01T08:30:00Z")]       // local Warsaw time (CET)
-    [InlineData("2026-07-01T09:30:00", "2026-07-01T07:30:00Z")]       // local Warsaw time (CEST)
-    [InlineData("2026-12-01T09:30:00Z", "2026-12-01T09:30:00Z")]      // explicit UTC
-    [InlineData("2026-12-01T09:30:00+05:00", "2026-12-01T04:30:00Z")] // explicit offset
+    [InlineData("2026-12-01T09:30:00", "2026-12-01T08:30:00Z")]
+    [InlineData("2026-07-01T09:30:00", "2026-07-01T07:30:00Z")]
+    [InlineData("2026-12-01T09:30:00Z", "2026-12-01T09:30:00Z")]
+    [InlineData("2026-12-01T09:30:00+05:00", "2026-12-01T04:30:00Z")]
     public void Parses_scheduled_time(string input, string expectedUtc)
     {
         Assert.True(TimeZones.TryParseScheduledAt(input, Warsaw, out var utc));
